@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Actualizar firma de correo</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f8;color:#18242d;font:16px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:48px auto;padding:0 20px}
+h1{font-size:28px;line-height:1.2;margin:0 0 8px}
+p{margin:8px 0}
+.panel{background:white;border:1px solid #dfe4ea;border-radius:12px;padding:24px;margin-top:20px}
+#preview{background:#fff;padding:16px;border:1px solid #dfe4ea;border-radius:8px;overflow:auto;min-height:100px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+button,.action{font:inherit;text-decoration:none;display:inline-block;padding:10px 15px;border:1px solid #cdd5dc;border-radius:8px;background:#fff;color:#18242d;cursor:pointer}
+button.primary{background:#185d93;color:#fff;border-color:#185d93}
+button:disabled{opacity:.5;cursor:default}
+.small{font-size:14px;color:#52606b}
+#status{min-height:24px;margin-top:12px}
+h2{font-size:18px;margin:0 0 12px}
+ol{padding-left:22px}
+li{margin:10px 0}
+a:not(.action){color:#185d93}
+</style>
+</head>
+<body>
+<main>
+<h1>Actualizar firma de correo</h1>
+<p>Una única plantilla HTML para Gmail y Outlook Web.</p>
+<section class="panel">
+<h2>Vista previa</h2>
+<div id="preview" aria-label="Firma de correo">Cargando firma…</div>
+<div class="actions">
+<button class="primary" id="copy" disabled>Copiar firma con formato</button>
+<button id="reload">Recargar</button>
+<a class="action" href="https://github.com/jrb772/firma-joshua/edit/main/firma.html" target="_blank" rel="noopener noreferrer">Editar plantilla en GitHub</a>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+</section>
+<section class="panel">
+<h2>Actualizar las dos cuentas</h2>
+<ol>
+<li>Copia la firma con el botón superior.</li>
+<li>En Gmail, abre General → Firma, selecciona tu firma anterior y sustituye su contenido pegando con Ctrl+V. Guarda los cambios al final.</li>
+<li>En Outlook Web, abre Configuración → Cuentas → Firmas, edita tu firma y sustituye su contenido pegando con Ctrl+V. Guarda los cambios.</li>
+</ol>
+<div class="actions">
+<a class="action" href="https://mail.google.com/mail/u/0/#settings/general" target="_blank" rel="noopener noreferrer">Abrir ajustes de Gmail</a>
+<a class="action" href="https://outlook.office.com/mail/" target="_blank" rel="noopener noreferrer">Abrir Outlook Web</a>
+</div>
+<p class="small">La página no accede a tus cuentas ni las modifica. Puedes pegar la misma firma en ambas sin volver a copiarla. Después de editar el HTML en GitHub, espera a que se publique y recarga esta página.</p>
+</section>
+</main>
+<script>
+'use strict';
+const preview = document.getElementById('preview');
+const copy = document.getElementById('copy');
+const reload = document.getElementById('reload');
+const status = document.getElementById('status');
+let signature = '';
+async function loadSignature() {
+  copy.disabled = true;
+  reload.disabled = true;
+  status.textContent = 'Cargando la plantilla actual…';
+  try {
+    const response = await fetch('./firma.html', { cache: 'no-store' });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const raw = await response.text();
+    const doc = new DOMParser().parseFromString(raw, 'text/html');
+    // La plantilla maestra debe contener un bloque de firma en forma de tabla.
+    const table = doc.querySelector('table');
+    if (!table) throw new Error('No se encontró la tabla de firma.');
+    // No ejecutar scripts, formularios ni manejadores de eventos dentro de la vista previa.
+    table.querySelectorAll('script, iframe, object, embed, form').forEach(el => el.remove());
+    for (const el of [table, ...table.querySelectorAll('*')]) {
+      for (const attr of [...el.attributes]) {
+        if (/^on/i.test(attr.name)) el.removeAttribute(attr.name);
+        if (['href','src'].includes(attr.name.toLowerCase()) && !/^(https:|mailto:)/i.test(attr.value)) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    }
+    signature = table.outerHTML;
+    preview.innerHTML = signature;
+    copy.disabled = false;
+    status.textContent = 'Firma cargada desde GitHub.';
+  } catch (error) {
+    signature = '';
+    preview.textContent = 'No se pudo cargar la plantilla.';
+    status.textContent = 'Error: ' + error.message + '. Vuelve a pulsar Recargar.';
+  } finally { reload.disabled = false; }
+}
+function selectPreview() {
+  const range = document.createRange();
+  range.selectNodeContents(preview);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+copy.addEventListener('click', async () => {
+  if (!signature) return;
+  try {
+    if (!navigator.clipboard || typeof ClipboardItem === 'undefined') throw new Error('Sin API de portapapeles');
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([signature], {type:'text/html'}),
+      'text/plain': new Blob([preview.innerText], {type:'text/plain'})
+    })]);
+    status.textContent = 'Firma copiada. Pégala en Gmail y Outlook con Ctrl+V.';
+  } catch (error) {
+    selectPreview();
+    status.textContent = 'Firma seleccionada. Pulsa Ctrl+C y luego pégala en los dos gestores.';
+  }
+});
+reload.addEventListener('click', loadSignature);
+loadSignature();
+</script>
+</body>
+</html>
